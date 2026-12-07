@@ -1,0 +1,6 @@
+category,h264,mpeg4,All
+FakeVideo-FakeAudio,0,10835,10835
+FakeVideo-RealAudio,730,8979,9709
+RealVideo-FakeAudio,500,0,500
+RealVideo-RealAudio,500,0,500
+All,1730,19814,21544

@@ -1,0 +1,4 @@
+task,real_0,fake_1,ratio_real_to_fake
+label,500,21044,1 : 42.09
+video_label,1000,20544,1 : 20.54
+audio_label,10209,11335,1 : 1.11

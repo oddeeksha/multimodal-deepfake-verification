@@ -1,0 +1,9 @@
+label,video_label,audio_label,category,method,count,pct
+0,0,0,RealVideo-RealAudio,real,500,2.32
+1,0,1,RealVideo-FakeAudio,rtvc,500,2.32
+1,1,0,FakeVideo-RealAudio,faceswap,730,3.39
+1,1,0,FakeVideo-RealAudio,fsgan,3964,18.4
+1,1,0,FakeVideo-RealAudio,wav2lip,5015,23.28
+1,1,1,FakeVideo-FakeAudio,faceswap-wav2lip,2717,12.61
+1,1,1,FakeVideo-FakeAudio,fsgan-wav2lip,3553,16.49
+1,1,1,FakeVideo-FakeAudio,wav2lip,4565,21.19

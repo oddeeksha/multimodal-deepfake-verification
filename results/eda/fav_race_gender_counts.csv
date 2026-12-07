@@ -1,0 +1,11 @@
+race,gender,FakeVideo-FakeAudio,FakeVideo-RealAudio,RealVideo-FakeAudio,RealVideo-RealAudio,total
+African,men,1125,1002,50,50,2227
+African,women,910,852,50,50,1862
+Asian (East),men,870,741,50,50,1711
+Asian (East),women,779,894,50,50,1773
+Asian (South),men,1123,972,50,50,2195
+Asian (South),women,1139,980,50,50,2219
+Caucasian (American),men,1341,1090,50,50,2531
+Caucasian (American),women,1164,1069,50,50,2333
+Caucasian (European),men,1277,1052,50,50,2429
+Caucasian (European),women,1107,1057,50,50,2264

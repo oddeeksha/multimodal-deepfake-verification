@@ -1,0 +1,11 @@
+Dimension,FaceForensics++ c23,FakeAVCeleb v1.2
+Total Clean Videos,"5,000 (1,000 real / 4,000 fake)","21,544 (500 real / 21,044 fake)"
+Resolution (W x H),Variable full-frame (256x480 to 1920x1080),Uniform cropped (224x224)
+Mean Face Area (% of Frame),5.63% (full scene context),34.63% (tight face crop)
+Frame Rate (FPS),Median 25.0 fps (range 15.0–60.0),Uniform 25.0 fps
+Clip Duration (sec),Median 15.32s (IQR 12.48–20.08s),Median 4.68s (IQR 4.08–5.88s)
+Video Codec & Bitrate,100% H.264 | Median 646 kbps,"Mixed (h264, mpeg4) | Median 344 kbps"
+Audio Track,None (0% have audio),"100% present (AAC/MP3, 16–48 kHz)"
+Unique Identities & Swap Graph,"1,000 sources / 1,000 disjoint pairs (1,000 components)",500 sources / 525 total nodes (1 giant component)
+Manipulation Families,"Deepfakes, Face2Face, FaceSwap, NeuralTextures (visual-only)","FaceSwap, FSGAN, Wav2Lip (visual) + RTVC (audio)"
+Demographic Labels,None,5 race strata x 2 genders (balanced 50 subjects/stratum)

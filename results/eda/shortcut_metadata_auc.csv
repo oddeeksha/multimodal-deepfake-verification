@@ -1,0 +1,5 @@
+dataset,target,metadata_auc
+FakeAVCeleb,label (overall),0.9938
+FakeAVCeleb,video_label,0.9969
+FakeAVCeleb,audio_label,0.831
+FF++_c23,label (overall),0.6162

@@ -1,0 +1,10 @@
+dataset,group,videos_sampled,frames_checked,detection_rate_pct,mean_face_area_pct,median_face_area_pct
+FakeAVCeleb,FakeVideo-FakeAudio,200,1000,100.0,34.78,34.2
+FakeAVCeleb,FakeVideo-RealAudio,200,1000,100.0,34.76,34.73
+FakeAVCeleb,RealVideo-FakeAudio,200,1000,100.0,34.48,33.68
+FakeAVCeleb,RealVideo-RealAudio,200,1000,100.0,34.5,34.2
+FF++_c23,Deepfakes,200,1000,97.4,5.62,4.43
+FF++_c23,Face2Face,200,1000,97.0,5.63,4.43
+FF++_c23,FaceSwap,200,1000,96.9,5.6,4.38
+FF++_c23,NeuralTextures,200,1000,97.0,5.65,4.46
+FF++_c23,original,200,1000,97.2,5.65,4.44

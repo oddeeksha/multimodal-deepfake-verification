@@ -1,0 +1,6 @@
+label,category,method,count,pct
+0,real,original,1000,20.0
+1,fake,Deepfakes,1000,20.0
+1,fake,Face2Face,1000,20.0
+1,fake,FaceSwap,1000,20.0
+1,fake,NeuralTextures,1000,20.0

@@ -1,0 +1,9 @@
+category,method,audio_label,rms_db,silence_frac,peak_level,noise_floor_db,spectral_bandwidth_hz,spectral_rolloff_hz
+FakeVideo-FakeAudio,faceswap-wav2lip,1,-28.16,0.19,0.41,-43.4,1397.97,2681.8
+FakeVideo-FakeAudio,fsgan-wav2lip,1,-28.26,0.16,0.42,-42.02,1372.92,2613.0
+FakeVideo-FakeAudio,wav2lip,1,-28.29,0.19,0.39,-44.02,1380.57,2638.39
+FakeVideo-RealAudio,faceswap,0,-25.68,0.09,0.49,-38.05,1557.98,3137.88
+FakeVideo-RealAudio,fsgan,0,-26.51,0.13,0.42,-40.47,1562.29,3090.52
+FakeVideo-RealAudio,wav2lip,0,-27.22,0.16,0.4,-40.97,1529.58,3060.88
+RealVideo-FakeAudio,rtvc,1,-27.5,0.31,0.48,-146.47,1140.57,2152.84
+RealVideo-RealAudio,real,0,-25.33,0.12,0.48,-38.63,1546.95,3036.55

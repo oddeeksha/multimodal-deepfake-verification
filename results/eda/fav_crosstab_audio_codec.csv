@@ -1,0 +1,6 @@
+category,aac,mp3,All
+FakeVideo-FakeAudio,10835,0,10835
+FakeVideo-RealAudio,9709,0,9709
+RealVideo-FakeAudio,7,493,500
+RealVideo-RealAudio,500,0,500
+All,21051,493,21544
