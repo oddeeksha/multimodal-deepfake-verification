@@ -1,0 +1,95 @@
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+class ReliabilityAwareFusionNet(nn.Module):
+    """
+    Reliability-Aware Multi-Signal Fusion Network (Objective 3).
+    Combines:
+      1. Visual Forensic stream (embedding + MC-Dropout mean/variance)
+      2. Audio Forensic stream (embedding + MC-Dropout mean/variance)
+      3. Temporal & Cross-Modal Emotion stream (embedding + MC-Dropout mean/variance + A/V affect sim)
+    Dynamically predicts per-clip modality reliability weights (w_vis, w_aud, w_emo)
+    conditioned on stream uncertainty and signal availability (has_audio).
+    """
+
+    def __init__(self, emb_dim: int = 256, hidden_dim: int = 192, dropout: float = 0.25):
+        super().__init__()
+        self.vis_proj = nn.Sequential(nn.Linear(emb_dim, hidden_dim), nn.LayerNorm(hidden_dim), nn.GELU())
+        self.aud_proj = nn.Sequential(nn.Linear(emb_dim, hidden_dim), nn.LayerNorm(hidden_dim), nn.GELU())
+        self.emo_proj = nn.Sequential(nn.Linear(emb_dim, hidden_dim), nn.LayerNorm(hidden_dim), nn.GELU())
+
+        # Reliability estimator inputs:
+        # 3 embeddings (3 * hidden_dim) + 3 probs + 3 MC-dropout stds + 2 quality flags (has_audio, av_sim)
+        gate_in_dim = hidden_dim * 3 + 3 + 3 + 2
+        self.reliability_gate = nn.Sequential(
+            nn.Linear(gate_in_dim, hidden_dim),
+            nn.LayerNorm(hidden_dim),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(hidden_dim, 3),  # raw reliability scores for [vis, aud, emo]
+        )
+
+        # Residual interaction head conditioned on reliability-weighted embeddings
+        self.joint_head = nn.Sequential(
+            nn.Linear(hidden_dim * 3 + 4, hidden_dim),
+            nn.LayerNorm(hidden_dim),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(hidden_dim, 1),
+        )
+
+    def forward(
+        self,
+        vis_emb: torch.Tensor,
+        aud_emb: torch.Tensor,
+        emo_emb: torch.Tensor,
+        vis_prob: torch.Tensor,
+        aud_prob: torch.Tensor,
+        emo_prob: torch.Tensor,
+        vis_std: torch.Tensor,
+        aud_std: torch.Tensor,
+        emo_std: torch.Tensor,
+        has_audio: torch.Tensor,
+        av_sim: torch.Tensor,
+    ):
+        ha = has_audio.float().view(-1, 1)  # (B, 1)
+
+        hv = self.vis_proj(vis_emb)
+        ha_emb = self.aud_proj(aud_emb) * ha
+        he = self.emo_proj(emo_emb)
+
+        probs = torch.stack([vis_prob, aud_prob * ha.squeeze(-1), emo_prob], dim=-1)  # (B, 3)
+        stds = torch.stack([vis_std, torch.where(has_audio, aud_std, torch.ones_like(aud_std)), emo_std], dim=-1)
+        qual = torch.cat([ha, (av_sim * ha.squeeze(-1)).unsqueeze(-1)], dim=-1)  # (B, 2)
+
+        gate_in = torch.cat([hv, ha_emb, he, probs, stds, qual], dim=-1)
+        rel_logits = self.reliability_gate(gate_in)  # (B, 3)
+
+        # Strictly mask out audio reliability when has_audio == False
+        audio_mask = torch.cat([torch.ones_like(ha), ha, torch.ones_like(ha)], dim=-1)  # (B, 3)
+        rel_logits = rel_logits.masked_fill(audio_mask == 0, -1e9)
+        rel_weights = F.softmax(rel_logits, dim=-1)  # (B, 3) -> [w_vis, w_aud, w_emo]
+
+        # Reliability-weighted log-odds fusion + residual cross-signal interaction
+        eps = 1e-5
+        clamped_probs = torch.clamp(probs, eps, 1.0 - eps)
+        stream_logits = torch.log(clamped_probs / (1.0 - clamped_probs))
+        weighted_logit = torch.sum(rel_weights * stream_logits, dim=-1)
+
+        w_hv = hv * rel_weights[:, 0:1]
+        w_ha = ha_emb * rel_weights[:, 1:2]
+        w_he = he * rel_weights[:, 2:3]
+        res_in = torch.cat([w_hv, w_ha, w_he, rel_weights, (av_sim * ha.squeeze(-1)).unsqueeze(-1)], dim=-1)
+        residual_logit = self.joint_head(res_in).squeeze(-1)
+
+        final_logit = weighted_logit + 0.5 * residual_logit
+        clip_uncertainty = torch.sum(rel_weights * stds, dim=-1)
+
+        return {
+            "logit": final_logit,
+            "reliability_weights": rel_weights,  # (B, 3)
+            "clip_uncertainty": clip_uncertainty,  # (B,)
+            "stream_probs": probs,
+        }
