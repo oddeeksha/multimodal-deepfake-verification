@@ -46,7 +46,7 @@ def evaluate_degradation_condition(
     aud_head = UnimodalForensicClassifier(in_dim=768).to(device)
     aud_head.load_state_dict(torch.load(f"{base_dir}/aud_FakeAVCeleb/best_model.pt", map_location=device))
 
-    emo_head = TemporalCrossModalEmotionNet(vis_emo_dim=768, aud_emo_dim=768).to(device)
+    emo_head = TemporalCrossModalEmotionNet(vis_emo_dim=1024, aud_emo_dim=768).to(device)
     emo_head.load_state_dict(torch.load(f"{emo_dir}/emotion_all/best_model.pt", map_location=device))
 
     fusion_head = ReliabilityAwareFusionNet(emb_dim=256).to(device)
@@ -166,7 +166,7 @@ def evaluate_cross_dataset(feat_dir: str, base_dir: str, emo_dir: str):
         vis_m = UnimodalForensicClassifier(in_dim=1280).to(device).eval()
         vis_m.load_state_dict(torch.load(f"{base_dir}/vis_{train_ds}/best_model.pt", map_location=device))
 
-        emo_m = TemporalCrossModalEmotionNet(vis_emo_dim=768, aud_emo_dim=768).to(device).eval()
+        emo_m = TemporalCrossModalEmotionNet(vis_emo_dim=1024, aud_emo_dim=768).to(device).eval()
         emo_m.load_state_dict(torch.load(f"{emo_dir}/emotion_{train_ds}/best_model.pt", map_location=device))
 
         vp = torch.sigmoid(vis_m(vx)["logit"]).cpu().numpy()
