@@ -90,10 +90,15 @@ class DeepfakeMultimodalDataset(Dataset):
         contrast = random.uniform(0.9, 1.1) if self.is_train else 1.0
 
         frames = []
+        last_valid = Image.new("RGB", (self.img_size, self.img_size), (0, 0, 0))
         for i in range(self.num_frames):
             fpath = fdir / f"frame_{i:02d}.jpg"
-            with Image.open(fpath) as im:
-                img = im.convert("RGB")
+            try:
+                with Image.open(fpath) as im:
+                    img = im.convert("RGB")
+                last_valid = img
+            except Exception:
+                img = last_valid.copy()
 
             if img.size != (self.img_size, self.img_size):
                 img = img.resize((self.img_size, self.img_size), Image.BILINEAR)
