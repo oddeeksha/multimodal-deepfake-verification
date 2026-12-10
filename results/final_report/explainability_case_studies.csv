@@ -1,0 +1,5 @@
+category,clip_id,y_true,fusion_prob,vis_prob,aud_prob,emo_prob,w_vis,w_aud,w_emo,peak_anomaly_frame,mean_av_emotion_sim
+FakeVideo-FakeAudio,02315_00243_id00179_Ux9OYyipQi8_faceswap_id00945_wavtolip,1,1.0,1.0,1.0,0.9999,0.1176,0.1151,0.7672,4,-0.0315
+FakeVideo-RealAudio,14072_00183_id06594_wavtolip,1,1.0,1.0,0.0,0.603,0.9174,0.0146,0.068,13,0.0472
+RealVideo-FakeAudio,00803_00015_fake,1,1.0,0.5843,1.0,0.9998,0.0279,0.1789,0.7932,1,-0.0105
+RealVideo-RealAudio,00436_00141,0,0.0001,0.0012,0.0001,0.0024,0.3893,0.1927,0.4181,9,-0.2651
