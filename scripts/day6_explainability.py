@@ -75,8 +75,9 @@ def generate_explainability_and_figures(
         ax_l.set_ylabel("Score")
         ax_l.grid(True, alpha=0.25)
         ax_l.set_title(
-            f"{cat} ({subtitle}) | Clip: {rec['clip_id']} | Pred P(Fake)={rec['y_prob']:.3f} | Peak Frame=t{peak_t}",
-            fontsize=10,
+            f"{cat} ({subtitle})\nClip: {rec['clip_id'][:24]} | Pred P(Fake)={rec['y_prob']:.3f} | Peak Frame=t{peak_t}",
+            loc="left",
+            fontsize=9.5,
             fontweight="bold",
         )
         if row_idx == 0:
