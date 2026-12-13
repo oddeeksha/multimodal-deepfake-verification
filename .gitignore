@@ -12,3 +12,7 @@ processed_data/
 checkpoints/
 *.pt
 *.pth
+
+# OS & Editor metadata
+desktop.ini
+.vscode/
