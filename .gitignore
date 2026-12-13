@@ -7,3 +7,8 @@ processed_data/
 *.zip
 *.tar.gz
 .DS_Store
+
+# Model checkpoints & large weights
+checkpoints/
+*.pt
+*.pth
