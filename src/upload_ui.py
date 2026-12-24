@@ -54,8 +54,8 @@ ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
 
 def _showcase_gifs():
-    fake_gif = ASSETS_DIR / "example_fake.gif"
-    real_gif = ASSETS_DIR / "example_real.gif"
+    fake_gif = ASSETS_DIR / "ai_cat.gif"
+    real_gif = ASSETS_DIR / "real_cat.gif"
     if not (fake_gif.exists() and real_gif.exists()):
         return
 
