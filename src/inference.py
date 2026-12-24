@@ -1,26 +1,3 @@
-"""
-Single-video inference for the multimodal deepfake verifier.
-
-This module reproduces, for ONE uploaded video, exactly what the training pipeline did:
-
-  scripts/step11_preprocess.py  -> 16 face crops (MediaPipe BlazeFace, 1.3x square margin, 224x224,
-                                   saved as JPEG q95) and a 16 kHz mono wav (RMS -23 dBFS + -55 dBFS dither)
-  src/dataset.py                -> ImageNet-normalised frames, a 4 s audio window (centre crop / zero pad)
-  scripts/day2/day3             -> frozen EfficientNet-B0, Wav2Vec2-base, Swin-Base emotion, speech-emotion
-  scripts/day4/day5             -> stream heads, 8x MC-dropout, reliability-aware fusion, tuned threshold
-
-Anything that would make the numbers differ from training is deliberately NOT "improved" here
-(for example the 16 frames span the whole clip while the audio is one 4 s window): the heads were
-trained on that exact input, so changing it would silently change what the scores mean.
-
-Design notes
-- Heavy libraries (torch, timm, transformers, mediapipe, cv2) are imported lazily, so importing this
-  module is cheap and the rest of the Streamlit app keeps working if they are missing.
-- The four frozen backbones are loaded one at a time and released right after use (low peak memory).
-  They are only needed for the audio branch when the video actually has usable audio.
-- Backbones are injected (see `PretrainedBackbones`), which is what lets tests run the whole pipeline
-  with randomly initialised networks and no downloads.
-"""
 from __future__ import annotations
 
 import gc
