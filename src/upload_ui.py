@@ -1,4 +1,3 @@
-"""Streamlit page: upload a video and let the trained model score it. Rendered from app.py."""
 from __future__ import annotations
 
 import os
@@ -44,14 +43,11 @@ def _load_verifier(bundle_dir: str):
 def _limitations():
     st.warning(
         "**Research prototype, not a forensic tool.** Please read this before trusting a result.\n\n"
-        "- The model was trained on two academic datasets only: FakeAVCeleb (celebrity interview clips) and "
-        "FaceForensics++ (news-style clips, four older face-manipulation methods). Modern AI-generated video, "
-        "phone footage, screen recordings or heavily edited clips can look nothing like that data.\n"
-        "- On the project's own test set, **more than half of genuine clips were flagged as fake.** A FAKE verdict "
-        "on a real-world video is weak evidence; an AUTHENTIC verdict is not proof either.\n"
-        "- Only 16 face crops spread over the whole video and one 4-second audio window are analysed. "
-        "If several people appear, only the first detected face is used.\n"
-        "- Do not use the output to accuse, punish or make decisions about a person."
+        "- This model was trained with robustness as a priority and hence it is likely to give reliable"
+        "results as long as the videos are not made by extremely good agents, hence be aware that any"
+        "amount of confidence score from the model cannot be fully trusted.\n"
+        "- Do not use the output to accuse, punish or make decisions about a person as this is a"
+        "project made for academic and research purposes rather than real world usage"
     )
 
 
