@@ -181,6 +181,7 @@ def _show_result(r: AnalysisResult):
 def render():
     st.subheader("🎬 Analyse your own video")
     _limitations()
+    _showcase_gifs()
 
     missing = missing_bundle_files()
     if missing:
