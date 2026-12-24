@@ -50,6 +50,34 @@ def _limitations():
         "project made for academic and research purposes rather than real world usage"
     )
 
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+
+
+def _showcase_gifs():
+    fake_gif = ASSETS_DIR / "example_fake.gif"
+    real_gif = ASSETS_DIR / "example_real.gif"
+    if not (fake_gif.exists() and real_gif.exists()):
+        return
+
+    st.markdown("#### What this app is built to inspect")
+    col_fake, col_real = st.columns(2)
+
+    with col_fake:
+        st.markdown(
+            '<div style="color:#ff4b4b;font-weight:700;font-size:1.05rem;margin-bottom:0.25rem;">FAKE</div>',
+            unsafe_allow_html=True,
+        )
+        st.image(str(fake_gif), use_container_width=True)
+        st.caption("AI-generated / manipulated sample")
+
+    with col_real:
+        st.markdown(
+            '<div style="color:#21c354;font-weight:700;font-size:1.05rem;margin-bottom:0.25rem;">REAL</div>',
+            unsafe_allow_html=True,
+        )
+        st.image(str(real_gif), use_container_width=True)
+        st.caption("Authentic / unedited reference sample")
+
 
 def _gauge(p: float, thr: float) -> go.Figure:
     fig = go.Figure(
