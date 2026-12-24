@@ -1,27 +1,4 @@
-"""
-Collect the four trained checkpoints + the validation-tuned threshold into one small folder
-(`models/`) that the web app can load. Run this once, wherever your training outputs live
-(Colab / Google Drive), then commit the resulting `models/` folder.
 
-If you trained with the default Google Drive folders (the ones day4/day5 use), no arguments are needed:
-
-    python scripts/export_inference_bundle.py
-
-Otherwise point it at your folders:
-
-    python scripts/export_inference_bundle.py --base_dir <.../baselines> --emo_dir <.../emotion> \
-        --fusion_dir <.../fusion> --out models
-
-What it copies (same layout as scripts/day5_robustness.py):
-    {base_dir}/vis_all/best_model.pt            -> models/vis_all.pt
-    {base_dir}/aud_FakeAVCeleb/best_model.pt    -> models/aud_FakeAVCeleb.pt
-    {emo_dir}/emotion_all/best_model.pt         -> models/emotion_all.pt
-    {fusion_dir}/best_fusion_model.pt           -> models/best_fusion_model.pt
-    {fusion_dir}/fusion_all/metrics_val.csv     -> threshold written to models/inference_config.json
-
-Every file is loaded (strict) into the real model class before anything is written, so a mismatch
-between a checkpoint and the model definition is caught here and not on the live site.
-"""
 import argparse
 import json
 import shutil
