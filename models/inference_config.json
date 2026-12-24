@@ -1,0 +1,6 @@
+{
+  "threshold": 0.775,
+  "mc_passes": 8,
+  "n_frames": 16,
+  "audio_sec": 4.0
+}
