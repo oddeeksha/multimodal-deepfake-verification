@@ -19,13 +19,20 @@ st.caption(
 REPORT_DIR = Path("results/final_report")
 PREDS_CSV = REPORT_DIR / "test_predictions_with_explainability.csv"
 
-st.sidebar.header("Verification Mode")
-mode = st.sidebar.radio(
-    "Select Inspection Mode",
-    ["Test-Set Clip Explorer (Cached Models)", "Benchmark & Robustness Summary"],
-)
+from src import upload_ui
 
-if mode == "Benchmark & Robustness Summary":
+UPLOAD_MODE = "Upload & Analyse a Video"
+modes = ["Test-Set Clip Explorer (Cached Models)", "Benchmark & Robustness Summary"]
+# Lead with the upload page once the trained weights are deployed; otherwise keep it last.
+modes = [UPLOAD_MODE] + modes if upload_ui.is_ready() else modes + [UPLOAD_MODE]
+
+st.sidebar.header("Verification Mode")
+mode = st.sidebar.radio("Select Inspection Mode", modes)
+
+if mode == UPLOAD_MODE:
+    upload_ui.render()
+
+elif mode == "Benchmark & Robustness Summary":
     st.subheader("📊 Master Experimental Summary")
     report_md = REPORT_DIR / "CAPSTONE_RESULTS_REPORT.md"
     if report_md.exists():
