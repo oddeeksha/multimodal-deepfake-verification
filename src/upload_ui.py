@@ -163,19 +163,36 @@ def _show_result(r: AnalysisResult):
             st.image([r.face_crops[i] for i in idx], width=110, caption=[f"t{i}" for i in idx])
 
     with st.expander("Details"):
-        st.write(
-            {
-                "video_seconds": round(r.info.duration, 2),
-                "fps": round(r.info.fps, 2),
-                "resolution": f"{r.info.width}x{r.info.height}",
-                "simple_average_of_streams": round(r.naive_prob, 4),
-                "mc_dropout_std_visual": round(r.stream_std["visual"], 4),
-                "mc_dropout_std_audio": None if r.stream_std["audio"] is None else round(r.stream_std["audio"], 4),
-                "mc_dropout_std_emotion": round(r.stream_std["emotion"], 4),
-                "mean_av_emotion_similarity": round(r.av_emotion_sim, 4),
-                "timings_seconds": {k: round(v, 1) for k, v in r.timings.items()},
-            }
-        )
+        _details(r)
+
+
+def _details(r: AnalysisResult):
+    def chance(p):
+        return "not used (no audio)" if p is None else f"{p:.4f} ({p:.1%})"
+
+    def spread(s):
+        if s is None:
+            return "not used (no audio)"
+        note = " - high, this stream is unsure" if s > 0.25 else ""
+        return f"{s:.4f} ({s * 100:.1f} points){note}"
+
+    rows = [
+        ("Video length", f"{r.info.duration:.2f} seconds"),
+        ("Frame rate", f"{r.info.fps:.2f} frames per second"),
+        ("Resolution", f"{r.info.width} x {r.info.height}"),
+        ("Fake score: visual stream", chance(r.stream_probs["visual"])),
+        ("Fake score: audio stream", chance(r.stream_probs["audio"])),
+        ("Fake score: emotion stream", chance(r.stream_probs["emotion"])),
+        ("Fake score: simple average of streams", chance(r.naive_prob)),
+        ("Fake score: final (fusion)", chance(r.fake_prob)),
+        ("Variation between repeat runs: visual", spread(r.stream_std["visual"])),
+        ("Variation between repeat runs: audio", spread(r.stream_std["audio"])),
+        ("Variation between repeat runs: emotion", spread(r.stream_std["emotion"])),
+        ("Audio and face emotion similarity (-1 to 1)",
+         f"{r.av_emotion_sim:.4f}" if r.has_audio else "not used (no audio)"),
+        ("Total analysis time", f"{r.timings.get('total_s', 0):.1f} seconds"),
+    ]
+    st.table({"Measure": [k for k, _ in rows], "Value": [v for _, v in rows]})
 
 
 def render():
