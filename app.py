@@ -1,116 +1,268 @@
+from __future__ import annotations
+
+import os
+import tempfile
 from pathlib import Path
-import numpy as np
-import pandas as pd
-import streamlit as st
+from typing import List
+
 import plotly.graph_objects as go
+import streamlit as st
 
-st.set_page_config(
-    page_title="Reliability-Aware Multimodal Deepfake Verification",
-    page_icon="🛡️",
-    layout="wide",
+from src.inference import (
+    BUNDLE_FILES,
+    DEFAULT_BUNDLE_DIR,
+    MAX_DURATION_SEC,
+    AnalysisResult,
+    BundleError,
+    NoFaceError,
+    VideoError,
 )
 
-st.title("🛡️ Reliability-Aware Multi-Signal Deepfake Verification")
-st.caption(
-    "Capstone Verification Dashboard — Visual Forensics (EfficientNet-B0) • "
-    "Audio Forensics (Wav2Vec2) • Temporal & Cross-Modal Emotional Consistency (EMO-BOOST)"
-)
+MAX_UPLOAD_MB = 100
+ALLOWED_TYPES = ["mp4", "mov", "m4v", "avi", "mkv", "webm"]
+RESULT_KEY = "upload_result"
 
-REPORT_DIR = Path("results/final_report")
-PREDS_CSV = REPORT_DIR / "test_predictions_with_explainability.csv"
 
-from src import upload_ui
+def missing_bundle_files(bundle_dir: Path | None = None) -> List[str]:
+    bundle_dir = Path(bundle_dir or DEFAULT_BUNDLE_DIR)      # looked up at call time so tests can redirect it
+    return [f for f in BUNDLE_FILES.values() if not (bundle_dir / f).exists()]
 
-UPLOAD_MODE = "Upload & Analyse a Video"
-modes = ["Test-Set Clip Explorer (Cached Models)", "Benchmark & Robustness Summary"]
-# Lead with the upload page once the trained weights are deployed; otherwise keep it last.
-modes = [UPLOAD_MODE] + modes if upload_ui.is_ready() else modes + [UPLOAD_MODE]
 
-st.sidebar.header("Verification Mode")
-mode = st.sidebar.radio("Select Inspection Mode", modes)
+def is_ready() -> bool:
+    return not missing_bundle_files()
 
-if mode == UPLOAD_MODE:
-    upload_ui.render()
 
-elif mode == "Benchmark & Robustness Summary":
-    st.subheader("📊 Master Experimental Summary")
-    report_md = REPORT_DIR / "CAPSTONE_RESULTS_REPORT.md"
-    if report_md.exists():
-        st.markdown(report_md.read_text(encoding="utf-8"))
-    else:
-        st.info("Copy `results/final_report/` from Google Drive into `results/final_report/` to render tables.")
+@st.cache_resource(show_spinner="Loading the trained model heads…")
+def _load_verifier(bundle_dir: str):
+    # Imported here so the rest of the app still works if torch is not installed.
+    from src.inference import DeepfakeVerifier
 
-    col1, col2 = st.columns(2)
-    if (REPORT_DIR / "fig_robustness_and_weights.png").exists():
-        col1.image(str(REPORT_DIR / "fig_robustness_and_weights.png"), caption="Degradation Stress-Test & Dynamic Weight Adaptation")
-    if (REPORT_DIR / "fig_explainability_cases.png").exists():
-        col2.image(str(REPORT_DIR / "fig_explainability_cases.png"), caption="Temporal & Cross-Modal Explainability Case Studies")
+    return DeepfakeVerifier(Path(bundle_dir))
 
-else:
-    if not PREDS_CSV.exists():
-        st.warning(
-            f"Prediction file not found at `{PREDS_CSV}`. "
-            "Copy `predictions_test.csv` from `deepfake_capstone/results/fusion/fusion_all/` into `results/final_report/test_predictions_with_explainability.csv`."
+
+def _limitations():
+    st.warning(
+        "**Research prototype, not a forensic tool.** Please read this before trusting a result.\n\n"
+        "- This model was trained with robustness as a priority and hence it is likely to give reliable"
+        "results as long as the videos are not made by extremely good agents, hence be aware that any"
+        "amount of confidence score from the model cannot be fully trusted.\n"
+        "- Do not use the output to accuse, punish or make decisions about a person as this is a"
+        "project made for academic and research purposes rather than real world usage"
+    )
+
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+
+
+def _showcase_gifs():
+    fake_gif = ASSETS_DIR / "ai_cat.gif"
+    real_gif = ASSETS_DIR / "real_cat.gif"
+    if not (fake_gif.exists() and real_gif.exists()):
+        return
+
+    st.markdown("#### What this app is built to inspect")
+    col_fake, col_real = st.columns(2)
+
+    with col_fake:
+        st.markdown(
+            '<div style="color:#ff4b4b;font-weight:700;font-size:1.05rem;margin-bottom:0.25rem;">FAKE</div>',
+            unsafe_allow_html=True,
         )
-        st.stop()
+        st.image(str(fake_gif), use_container_width=True)
+        st.caption("AI-generated / manipulated sample")
 
-    df = pd.read_csv(PREDS_CSV)
-    c1, c2, c3 = st.sidebar.columns(3)
-    ds_sel = st.sidebar.selectbox("Dataset", ["All"] + sorted(df["dataset"].unique().tolist()))
-    sub = df if ds_sel == "All" else df[df["dataset"] == ds_sel]
+    with col_real:
+        st.markdown(
+            '<div style="color:#21c354;font-weight:700;font-size:1.05rem;margin-bottom:0.25rem;">REAL</div>',
+            unsafe_allow_html=True,
+        )
+        st.image(str(real_gif), use_container_width=True)
+        st.caption("Authentic / unedited reference sample")
 
-    cat_sel = st.sidebar.selectbox("Forgery Category", ["All"] + sorted(sub["category"].unique().tolist()))
-    if cat_sel != "All":
-        sub = sub[sub["category"] == cat_sel]
 
-    if sub.empty:
-        st.info("No clips match the selected filters.")
-        st.stop()
+def _gauge(p: float, thr: float) -> go.Figure:
+    fig = go.Figure(
+        go.Indicator(
+            mode="gauge+number",
+            value=p * 100,
+            number={"suffix": "%", "valueformat": ".1f"},
+            title={"text": "P(fake)"},
+            gauge={
+                "axis": {"range": [0, 100]},
+                "bar": {"color": "#c44e52" if p >= thr else "#55a868"},
+                "threshold": {"line": {"color": "black", "width": 4}, "thickness": 0.9, "value": thr * 100},
+            },
+        )
+    )
+    fig.update_layout(height=260, margin=dict(l=20, r=20, t=50, b=10))
+    return fig
 
-    clip_choice = st.sidebar.selectbox("Select Test Clip", sub["clip_id"].head(200).tolist())
-    row = sub[sub["clip_id"] == clip_choice].iloc[0]
 
-    # Top KPI row
-    k1, k2, k3, k4 = st.columns(4)
-    verdict = "FAKE" if row["y_prob"] >= 0.5 else "AUTHENTIC"
-    k1.metric("System Verdict", verdict, f"P(Fake) = {row['y_prob']:.3f}")
-    k2.metric("Ground Truth", "FAKE" if row["y_true"] == 1 else "AUTHENTIC", row["category"])
-    k3.metric("Epistemic Uncertainty", f"{row['uncertainty']:.4f}", "MC-Dropout σ")
-    k4.metric("Peak Anomaly Frame", f"Frame t{int(row['peak_anomaly_frame'])}", f"A/V Sim = {row['av_emotion_sim']:.2f}")
-
+def _show_result(r: AnalysisResult):
     st.divider()
-    left, right = st.columns([1.2, 1.0])
+    st.subheader("Result")
 
-    with left:
-        st.subheader("⚖️ Dynamic Modality Reliability Weights")
-        fig_w = go.Figure(
-            go.Bar(
-                x=[row["w_vis"], row["w_aud"], row["w_emo"]],
-                y=["Visual Stream", "Audio Stream", "Emotion Consistency"],
-                orientation="h",
-                marker_color=["#4c72b0", "#55a868", "#c44e52"],
-                text=[f"{row['w_vis']:.2f}", f"{row['w_aud']:.2f}", f"{row['w_emo']:.2f}"],
-                textposition="auto",
-            )
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Model verdict", r.verdict, "borderline" if r.borderline else None, delta_color="off")
+    k2.metric("P(fake)", f"{r.fake_prob:.1%}", f"threshold {r.threshold:.1%}", delta_color="off")
+    k3.metric("Face found in", f"{r.faces_detected} / 16 frames")
+    k4.metric("Audio analysed", "Yes" if r.has_audio else "No")
+
+    if r.borderline:
+        st.warning(
+            f"The score is within 10 points of the decision threshold ({r.threshold:.1%}), so this result is "
+            "close to a coin flip. Treat it as inconclusive."
         )
-        fig_w.update_layout(xaxis=dict(range=[0, 1], title="Learned Reliability Weight"), height=300, margin=dict(l=10, r=10, t=20, b=20))
-        st.plotly_chart(fig_w, use_container_width=True)
+    for w in r.warnings:
+        st.info(w)
+
+    left, right = st.columns([1, 1.2])
+    left.plotly_chart(_gauge(r.fake_prob, r.threshold), use_container_width=True)
+    left.caption("The black line is the decision threshold tuned on the validation set.")
 
     with right:
-        st.subheader("🔍 Individual Stream Fake Probabilities")
-        fig_p = go.Figure(
+        fig = go.Figure(
             go.Bar(
-                x=["Visual", "Audio", "Emotion", "Reliability Fusion"],
-                y=[row["vis_prob"], row["aud_prob"] if row["has_audio"] else 0.0, row["emo_prob"], row["y_prob"]],
+                x=["Visual", "Audio", "Emotion", "Fusion"],
+                y=[r.stream_probs["visual"], r.stream_probs["audio"] or 0.0, r.stream_probs["emotion"], r.fake_prob],
                 marker_color=["#7f8c8d", "#27ae60", "#2980b9", "#8e44ad"],
                 text=[
-                    f"{row['vis_prob']:.2f}",
-                    f"{row['aud_prob']:.2f}" if row["has_audio"] else "N/A (Silent)",
-                    f"{row['emo_prob']:.2f}",
-                    f"{row['y_prob']:.2f}",
+                    f"{r.stream_probs['visual']:.2f}",
+                    f"{r.stream_probs['audio']:.2f}" if r.stream_probs["audio"] is not None else "n/a",
+                    f"{r.stream_probs['emotion']:.2f}",
+                    f"{r.fake_prob:.2f}",
                 ],
                 textposition="auto",
             )
         )
-        fig_p.update_layout(yaxis=dict(range=[0, 1.08], title="P(Fake)"), height=300, margin=dict(l=10, r=10, t=20, b=20))
-        st.plotly_chart(fig_p, use_container_width=True)
+        fig.update_layout(yaxis=dict(range=[0, 1.08], title="P(fake)"), height=260, margin=dict(l=10, r=10, t=30, b=20),
+                          title="What each stream says")
+        st.plotly_chart(fig, use_container_width=True)
+
+    wfig = go.Figure(
+        go.Bar(
+            x=[r.weights["visual"], r.weights["audio"], r.weights["emotion"]],
+            y=["Visual", "Audio", "Emotion"],
+            orientation="h",
+            marker_color=["#4c72b0", "#55a868", "#c44e52"],
+            text=[f"{r.weights['visual']:.2f}", f"{r.weights['audio']:.2f}", f"{r.weights['emotion']:.2f}"],
+            textposition="auto",
+        )
+    )
+    wfig.update_layout(xaxis=dict(range=[0, 1], title="Fusion weight"), height=220, margin=dict(l=10, r=10, t=30, b=20),
+                       title="How the fusion network weighted the streams")
+    st.plotly_chart(wfig, use_container_width=True)
+    st.caption(
+        "These weights come from a learned gate. In this project's own stress tests they did not always move in "
+        "the direction you would expect when one stream was degraded, so read them as a description of what the "
+        "network did, not as a measure of how trustworthy each stream is."
+    )
+
+    with st.expander("Face crops the model actually saw (16 frames across the video)"):
+        for row in range(2):
+            idx = range(row * 8, row * 8 + 8)
+            st.image([r.face_crops[i] for i in idx], width=110, caption=[f"t{i}" for i in idx])
+
+    with st.expander("Details"):
+        _details(r)
+
+
+def _details(r: AnalysisResult):
+    def chance(p):
+        return "not used (no audio)" if p is None else f"{p:.4f} ({p:.1%})"
+
+    def spread(s):
+        if s is None:
+            return "not used (no audio)"
+        note = " - high, this stream is unsure" if s > 0.25 else ""
+        return f"{s:.4f} ({s * 100:.1f} points){note}"
+
+    rows = [
+        ("Video length", f"{r.info.duration:.2f} seconds"),
+        ("Frame rate", f"{r.info.fps:.2f} frames per second"),
+        ("Resolution", f"{r.info.width} x {r.info.height}"),
+        ("Fake score: visual stream", chance(r.stream_probs["visual"])),
+        ("Fake score: audio stream", chance(r.stream_probs["audio"])),
+        ("Fake score: emotion stream", chance(r.stream_probs["emotion"])),
+        ("Fake score: simple average of streams", chance(r.naive_prob)),
+        ("Fake score: final (fusion)", chance(r.fake_prob)),
+        ("Variation between repeat runs: visual", spread(r.stream_std["visual"])),
+        ("Variation between repeat runs: audio", spread(r.stream_std["audio"])),
+        ("Variation between repeat runs: emotion", spread(r.stream_std["emotion"])),
+        ("Audio and face emotion similarity (-1 to 1)",
+         f"{r.av_emotion_sim:.4f}" if r.has_audio else "not used (no audio)"),
+        ("Total analysis time", f"{r.timings.get('total_s', 0):.1f} seconds"),
+    ]
+    st.table({"Measure": [k for k, _ in rows], "Value": [v for _, v in rows]})
+
+
+def render():
+    st.subheader("🎬 Analyse your own video")
+    _limitations()
+    _showcase_gifs()
+
+    missing = missing_bundle_files()
+    if missing:
+        st.error(
+            "The trained model files are not in this deployment yet, so uploads cannot be analysed. "
+            f"Missing from `models/`: {', '.join(missing)}"
+        )
+        st.markdown(
+            "Create them once, where your training outputs live, then commit the `models/` folder:\n"
+            "```bash\npython scripts/export_inference_bundle.py\n```"
+        )
+        return
+
+    try:
+        verifier = _load_verifier(str(DEFAULT_BUNDLE_DIR))
+    except BundleError as e:
+        st.error(f"The model files in `models/` do not match the code: {e}")
+        return
+    except Exception as e:  # torch / timm / transformers not installed, etc.
+        st.error(f"The analysis engine could not start: {e}")
+        return
+
+    st.caption(
+        f"Up to {MAX_UPLOAD_MB} MB and {MAX_DURATION_SEC:.0f} s. The first analysis after the server starts downloads "
+        "about 1 GB of pretrained feature extractors and can take several minutes; later ones take well under a "
+        "minute on a GPU and roughly a minute on a shared CPU. The video is written to a temporary file for "
+        "the analysis and deleted straight afterwards; the app does not keep it."
+    )
+    up = st.file_uploader("Upload a video", type=ALLOWED_TYPES)
+    if up is None:
+        st.info("Choose a video with a visible face. Short clips (5–15 s) match the training data best.")
+        return
+    if up.size > MAX_UPLOAD_MB * 1024 * 1024:
+        st.error(f"This file is {up.size / 1e6:.0f} MB; the limit is {MAX_UPLOAD_MB} MB.")
+        return
+
+    key = f"{up.name}:{up.size}"
+    st.video(up)
+
+    if st.button("Analyse video", type="primary"):
+        suffix = Path(up.name).suffix or ".mp4"
+        fd, tmp = tempfile.mkstemp(suffix=suffix)
+        bar = st.progress(0.0, text="Starting…")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(up.getbuffer())
+            result = verifier.analyze(tmp, progress=lambda frac, msg: bar.progress(frac, text=msg))
+            st.session_state[RESULT_KEY] = (key, result)
+        except NoFaceError:
+            st.session_state.pop(RESULT_KEY, None)
+            st.error("No face could be found in this video, so there is nothing for the model to analyse.")
+        except VideoError as e:
+            st.session_state.pop(RESULT_KEY, None)
+            st.error(str(e))
+        except Exception as e:
+            st.session_state.pop(RESULT_KEY, None)
+            st.error(f"Analysis failed: {e}")
+        finally:
+            bar.empty()
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+    stored = st.session_state.get(RESULT_KEY)
+    if stored and stored[0] == key:
+        _show_result(stored[1])
