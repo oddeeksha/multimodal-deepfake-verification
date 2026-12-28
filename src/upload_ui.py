@@ -97,6 +97,48 @@ def _gauge(p: float, thr: float) -> go.Figure:
     return fig
 
 
+def explain(r: AnalysisResult) -> str:
+    """Plain-English summary built only from the numbers the model produced."""
+    def leaning(p):
+        if 0.4 < p < 0.6:
+            return "close to undecided"
+        if p >= 0.9:
+            return "strongly points to fake"
+        if p >= 0.5:
+            return "leans fake"
+        if p > 0.1:
+            return "leans real"
+        return "strongly points to real"
+
+    names = {"visual": "Visual (face frames)", "audio": "Audio (voice)", "emotion": "Emotion (face and voice features)"}
+    side = "at or above" if r.fake_prob >= r.threshold else "below"
+    text = [f"**Verdict: {r.verdict}.** The final fake score is {r.fake_prob:.1%}, {side} "
+            f"the {r.threshold:.1%} cut-off needed to call a video fake."]
+
+    used = {k: p for k, p in r.stream_probs.items() if p is not None}
+    lines = [f"- **{names[k]}:** {p:.1%} fake, {leaning(p)}. Weight in the fusion: {r.weights[k]:.0%}."
+             for k, p in used.items()]
+    if not r.has_audio:
+        lines.append("- **Audio (voice):** not used, because there is no usable audio in this video.")
+    text.append("\n".join(lines))
+
+    top = max(used, key=lambda k: r.weights[k])
+    summary = f"The fusion network gave the most weight to the **{top}** stream."
+    if len({p >= 0.5 for p in used.values()}) > 1:
+        summary += " The streams disagree with each other, so treat this result with care."
+    else:
+        summary += f" All streams used lean {'fake' if next(iter(used.values())) >= 0.5 else 'real'}."
+    text.append(summary)
+
+    if r.borderline:
+        text.append("The final score is close to the cut-off, so treat this result as inconclusive.")
+    unsure = [k for k in used if r.stream_std[k] > 0.25]
+    if unsure:
+        text.append(f"Repeat runs of the {' and '.join(unsure)} stream gave very different answers, "
+                    "so it is unsure about this video.")
+    return "\n\n".join(text)
+
+
 def _show_result(r: AnalysisResult):
     st.divider()
     st.subheader("Result")
@@ -107,17 +149,13 @@ def _show_result(r: AnalysisResult):
     k3.metric("Face found in", f"{r.faces_detected} / 16 frames")
     k4.metric("Audio analysed", "Yes" if r.has_audio else "No")
 
-    if r.borderline:
-        st.warning(
-            f"The score is within 10 points of the decision threshold ({r.threshold:.1%}), so this result is "
-            "close to a coin flip. Treat it as inconclusive."
-        )
+    st.markdown("#### Why the model said this")
+    st.markdown(explain(r))
     for w in r.warnings:
         st.info(w)
 
     left, right = st.columns([1, 1.2])
     left.plotly_chart(_gauge(r.fake_prob, r.threshold), use_container_width=True)
-    left.caption("The black line is the decision threshold tuned on the validation set.")
 
     with right:
         fig = go.Figure(
@@ -144,18 +182,14 @@ def _show_result(r: AnalysisResult):
             y=["Visual", "Audio", "Emotion"],
             orientation="h",
             marker_color=["#4c72b0", "#55a868", "#c44e52"],
-            text=[f"{r.weights['visual']:.2f}", f"{r.weights['audio']:.2f}", f"{r.weights['emotion']:.2f}"],
+            text=[f"{r.weights['visual']:.2f}", f"{r.weights['audio']:.2f}" if r.has_audio else "not used (no audio)",
+                  f"{r.weights['emotion']:.2f}"],
             textposition="auto",
         )
     )
     wfig.update_layout(xaxis=dict(range=[0, 1], title="Fusion weight"), height=220, margin=dict(l=10, r=10, t=30, b=20),
                        title="How the fusion network weighted the streams")
     st.plotly_chart(wfig, use_container_width=True)
-    st.caption(
-        "These weights come from a learned gate. In this project's own stress tests they did not always move in "
-        "the direction you would expect when one stream was degraded, so read them as a description of what the "
-        "network did, not as a measure of how trustworthy each stream is."
-    )
 
     with st.expander("Face crops the model actually saw (16 frames across the video)"):
         for row in range(2):
@@ -221,15 +255,8 @@ def render():
         st.error(f"The analysis engine could not start: {e}")
         return
 
-    st.caption(
-        f"Up to {MAX_UPLOAD_MB} MB and {MAX_DURATION_SEC:.0f} s. The first analysis after the server starts downloads "
-        "about 1 GB of pretrained feature extractors and can take several minutes; later ones take well under a "
-        "minute on a GPU and roughly a minute on a shared CPU. The video is written to a temporary file for "
-        "the analysis and deleted straight afterwards; the app does not keep it."
-    )
     up = st.file_uploader("Upload a video", type=ALLOWED_TYPES)
     if up is None:
-        st.info("Choose a video with a visible face. Short clips (5–15 s) match the training data best.")
         return
     if up.size > MAX_UPLOAD_MB * 1024 * 1024:
         st.error(f"This file is {up.size / 1e6:.0f} MB; the limit is {MAX_UPLOAD_MB} MB.")
