@@ -1,0 +1,20 @@
+{
+  "dfb_xception": 0.41,
+  "dfb_effnb4": 0.485,
+  "xception_head": 0.105,
+  "effnb4_head": 0.06,
+  "wav2vec2_head": 0.425,
+  "emotion_head": 0.17,
+  "fusion_v2": 0.14,
+  "meta": {
+    "vis_fer": "trpakov/vit-face-expression",
+    "aud_ser": "ehcalabres/wav2vec2-lg-xlsr-en-speech-emotion-recognition",
+    "audio_backbone": "facebook/wav2vec2-base",
+    "visual_backbones": [
+      "DeepfakeBench Xception",
+      "DeepfakeBench EfficientNet-B4"
+    ],
+    "mc_samples": 10,
+    "note": "EMO-BOOST-inspired reproduction (no official EMO-BOOST weights publicly available)."
+  }
+}
