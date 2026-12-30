@@ -14,3 +14,7 @@ timm
 transformers
 mediapipe
 pillow
+# v2 model
+efficientnet_pytorch
+huggingface_hub
+safetensors

@@ -8,6 +8,7 @@ from typing import List
 import plotly.graph_objects as go
 import streamlit as st
 
+from src import engine_v2
 from src.inference import (
     BUNDLE_FILES,
     DEFAULT_BUNDLE_DIR,
@@ -28,8 +29,19 @@ def missing_bundle_files(bundle_dir: Path | None = None) -> List[str]:
     return [f for f in BUNDLE_FILES.values() if not (bundle_dir / f).exists()]
 
 
+def active_engine() -> str | None:
+    """'v2' as soon as its weights are in the repo, otherwise 'v1', otherwise nothing."""
+    if not engine_v2.missing_files():
+        return "v2"
+    return None if missing_bundle_files() else "v1"
+
+
 def is_ready() -> bool:
-    return not missing_bundle_files()
+    return active_engine() is not None
+
+
+LABELS = {"visual": "Visual", "xception": "Xception", "effnb4": "EfficientNet", "audio": "Audio", "emotion": "Emotion"}
+COLORS = {"visual": "#4c72b0", "xception": "#4c72b0", "effnb4": "#7f8c8d", "audio": "#55a868", "emotion": "#c44e52"}
 
 
 @st.cache_resource(show_spinner="Loading the trained model heads…")
@@ -38,6 +50,11 @@ def _load_verifier(bundle_dir: str):
     from src.inference import DeepfakeVerifier
 
     return DeepfakeVerifier(Path(bundle_dir))
+
+
+@st.cache_resource(show_spinner="Loading the v2 models (the first time takes several minutes)…")
+def _load_v2():
+    return engine_v2.V2Engine()
 
 
 def _limitations():
@@ -110,7 +127,9 @@ def explain(r: AnalysisResult) -> str:
             return "leans real"
         return "strongly points to real"
 
-    names = {"visual": "Visual (face frames)", "audio": "Audio (voice)", "emotion": "Emotion (face and voice features)"}
+    names = {"visual": "Visual (face frames)", "xception": "Visual: Xception (face frames)",
+             "effnb4": "Visual: EfficientNet-B4 (face frames)", "audio": "Audio (voice)",
+             "emotion": "Emotion (face and voice features)"}
     side = "at or above" if r.fake_prob >= r.threshold else "below"
     text = [f"**Verdict: {r.verdict}.** The final fake score is {r.fake_prob:.1%}, {side} "
             f"the {r.threshold:.1%} cut-off needed to call a video fake."]
@@ -123,7 +142,7 @@ def explain(r: AnalysisResult) -> str:
     text.append("\n".join(lines))
 
     top = max(used, key=lambda k: r.weights[k])
-    summary = f"The fusion network gave the most weight to the **{top}** stream."
+    summary = f"The fusion network gave the most weight to the **{LABELS[top]}** stream."
     if len({p >= 0.5 for p in used.values()}) > 1:
         summary += " The streams disagree with each other, so treat this result with care."
     else:
@@ -134,7 +153,7 @@ def explain(r: AnalysisResult) -> str:
         text.append("The final score is close to the cut-off, so treat this result as inconclusive.")
     unsure = [k for k in used if r.stream_std[k] > 0.25]
     if unsure:
-        text.append(f"Repeat runs of the {' and '.join(unsure)} stream gave very different answers, "
+        text.append(f"Repeat runs of the {' and '.join(LABELS[k] for k in unsure)} stream gave very different answers, "
                     "so it is unsure about this video.")
     return "\n\n".join(text)
 
@@ -157,18 +176,15 @@ def _show_result(r: AnalysisResult):
     left, right = st.columns([1, 1.2])
     left.plotly_chart(_gauge(r.fake_prob, r.threshold), use_container_width=True)
 
+    keys = list(r.stream_probs)
     with right:
+        values = [r.stream_probs[k] for k in keys] + [r.fake_prob]
         fig = go.Figure(
             go.Bar(
-                x=["Visual", "Audio", "Emotion", "Fusion"],
-                y=[r.stream_probs["visual"], r.stream_probs["audio"] or 0.0, r.stream_probs["emotion"], r.fake_prob],
-                marker_color=["#7f8c8d", "#27ae60", "#2980b9", "#8e44ad"],
-                text=[
-                    f"{r.stream_probs['visual']:.2f}",
-                    f"{r.stream_probs['audio']:.2f}" if r.stream_probs["audio"] is not None else "n/a",
-                    f"{r.stream_probs['emotion']:.2f}",
-                    f"{r.fake_prob:.2f}",
-                ],
+                x=[LABELS[k] for k in keys] + ["Fusion"],
+                y=[v or 0.0 for v in values],
+                marker_color=[COLORS[k] for k in keys] + ["#8e44ad"],
+                text=["n/a" if v is None else f"{v:.2f}" for v in values],
                 textposition="auto",
             )
         )
@@ -178,16 +194,15 @@ def _show_result(r: AnalysisResult):
 
     wfig = go.Figure(
         go.Bar(
-            x=[r.weights["visual"], r.weights["audio"], r.weights["emotion"]],
-            y=["Visual", "Audio", "Emotion"],
+            x=[r.weights[k] for k in keys],
+            y=[LABELS[k] for k in keys],
             orientation="h",
-            marker_color=["#4c72b0", "#55a868", "#c44e52"],
-            text=[f"{r.weights['visual']:.2f}", f"{r.weights['audio']:.2f}" if r.has_audio else "not used (no audio)",
-                  f"{r.weights['emotion']:.2f}"],
+            marker_color=[COLORS[k] for k in keys],
+            text=["not used (no audio)" if k == "audio" and not r.has_audio else f"{r.weights[k]:.2f}" for k in keys],
             textposition="auto",
         )
     )
-    wfig.update_layout(xaxis=dict(range=[0, 1], title="Fusion weight"), height=220, margin=dict(l=10, r=10, t=30, b=20),
+    wfig.update_layout(xaxis=dict(range=[0, 1], title="Fusion weight"), height=260, margin=dict(l=10, r=10, t=30, b=20),
                        title="How the fusion network weighted the streams")
     st.plotly_chart(wfig, use_container_width=True)
 
@@ -214,14 +229,10 @@ def _details(r: AnalysisResult):
         ("Video length", f"{r.info.duration:.2f} seconds"),
         ("Frame rate", f"{r.info.fps:.2f} frames per second"),
         ("Resolution", f"{r.info.width} x {r.info.height}"),
-        ("Fake score: visual stream", chance(r.stream_probs["visual"])),
-        ("Fake score: audio stream", chance(r.stream_probs["audio"])),
-        ("Fake score: emotion stream", chance(r.stream_probs["emotion"])),
+        *[(f"Fake score: {LABELS[k]} stream", chance(v)) for k, v in r.stream_probs.items()],
         ("Fake score: simple average of streams", chance(r.naive_prob)),
         ("Fake score: final (fusion)", chance(r.fake_prob)),
-        ("Variation between repeat runs: visual", spread(r.stream_std["visual"])),
-        ("Variation between repeat runs: audio", spread(r.stream_std["audio"])),
-        ("Variation between repeat runs: emotion", spread(r.stream_std["emotion"])),
+        *[(f"Variation between repeat runs: {LABELS[k]}", spread(v)) for k, v in r.stream_std.items()],
         ("Audio and face emotion similarity (-1 to 1)",
          f"{r.av_emotion_sim:.4f}" if r.has_audio else "not used (no audio)"),
         ("Total analysis time", f"{r.timings.get('total_s', 0):.1f} seconds"),
@@ -230,29 +241,25 @@ def _details(r: AnalysisResult):
 
 
 def render():
-    st.subheader("🎬 Analyse your own video")
+    st.subheader(f"🎬 Analyse your own video (model {active_engine() or 'not installed'})")
     _limitations()
     _showcase_gifs()
 
-    missing = missing_bundle_files()
-    if missing:
+    engine = active_engine()
+    if engine is None:
         st.error(
             "The trained model files are not in this deployment yet, so uploads cannot be analysed. "
-            f"Missing from `models/`: {', '.join(missing)}"
-        )
-        st.markdown(
-            "Create them once, where your training outputs live, then commit the `models/` folder:\n"
-            "```bash\npython scripts/export_inference_bundle.py\n```"
+            f"Missing from `models/`: {', '.join(missing_bundle_files())}"
         )
         return
 
     try:
-        verifier = _load_verifier(str(DEFAULT_BUNDLE_DIR))
+        verifier = _load_v2() if engine == "v2" else _load_verifier(str(DEFAULT_BUNDLE_DIR))
     except BundleError as e:
         st.error(f"The model files in `models/` do not match the code: {e}")
         return
-    except Exception as e:  # torch / timm / transformers not installed, etc.
-        st.error(f"The analysis engine could not start: {e}")
+    except Exception as e:  # missing dependency, failed download, weights that do not match ...
+        st.error(f"The {engine} analysis engine could not start: {e}")
         return
 
     up = st.file_uploader("Upload a video", type=ALLOWED_TYPES)
@@ -262,7 +269,7 @@ def render():
         st.error(f"This file is {up.size / 1e6:.0f} MB; the limit is {MAX_UPLOAD_MB} MB.")
         return
 
-    key = f"{up.name}:{up.size}"
+    key = f"{engine}:{up.name}:{up.size}"
     st.video(up)
 
     if st.button("Analyse video", type="primary"):

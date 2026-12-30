@@ -83,6 +83,9 @@ modes = [UPLOAD_MODE] + modes if upload_ui.is_ready() else modes + [UPLOAD_MODE]
 st.sidebar.header("Verification Mode")
 mode = st.sidebar.radio("Select Inspection Mode", modes)
 
+if upload_ui.active_engine() == "v2" and mode != UPLOAD_MODE:
+    st.info("The saved results on this page were produced by model v1, not v2.")
+
 if mode == UPLOAD_MODE:
     upload_ui.render()
 
